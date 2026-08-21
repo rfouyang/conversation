@@ -1,7 +1,11 @@
+import argparse
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
+import wave
+
+import numpy as np
 import sounddevice as sd
 
 import sherpa_onnx
@@ -23,7 +27,7 @@ class WakeupConfig:
     sample_rate: int = 16_000
     block_duration: float = 0.1
     num_threads: int = 1
-    provider: str = "cpu"
+    provider: str = "cuda"
     keywords_score: float = 1.5
     keywords_threshold: float = 0.25
 
@@ -83,6 +87,29 @@ class WakeupHelper:
         """Request that ``listen_forever()`` return after its current block."""
         self._stop_event.set()
 
+    def detect_file(self, path: str | Path) -> str:
+        """Run wake-word detection on a mono 16-bit WAV file."""
+        with wave.open(str(path), "rb") as wav:
+            sample_rate = wav.getframerate()
+            samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype=np.int16)
+
+        samples = samples.astype(np.float32) / 32768.0
+        keyword = ""
+        chunk_size = max(1, sample_rate // 10)
+        for start in range(0, len(samples), chunk_size):
+            self._stream.accept_waveform(
+                sample_rate, samples[start : start + chunk_size]
+            )
+            while self._spotter.is_ready(self._stream):
+                self._spotter.decode_stream(self._stream)
+                keyword = self._spotter.get_result(self._stream) or keyword
+
+        self._stream.input_finished()
+        while self._spotter.is_ready(self._stream):
+            self._spotter.decode_stream(self._stream)
+            keyword = self._spotter.get_result(self._stream) or keyword
+        return keyword
+
     def _validate_model_files(self) -> None:
         missing = [
             f"{name}={path}"
@@ -93,12 +120,34 @@ class WakeupHelper:
             raise FileNotFoundError("Missing wake-word model files: " + ", ".join(missing))
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "wav",
+        nargs="?",
+        type=Path,
+        default=MODEL_DIR / "test_wavs" / "0.wav",
+    )
+    parser.add_argument("--microphone", action="store_true")
+    args = parser.parse_args()
+
     helper = WakeupHelper(
         on_wakeup=lambda keyword: print(f"Wake word detected: {keyword}"),
     )
 
-    try:
-        helper.listen_forever()
-    except KeyboardInterrupt:
-        helper.stop()
+    if args.microphone:
+        try:
+            helper.listen_forever()
+        except KeyboardInterrupt:
+            helper.stop()
+        return
+
+    keyword = helper.detect_file(args.wav)
+    print(f"sherpa-onnx: {sherpa_onnx.__version__}")
+    print(f"provider: {WakeupConfig().provider}")
+    print(f"audio: {args.wav}")
+    print(f"result: {keyword or '<no keyword>'}")
+
+
+if __name__ == "__main__":
+    main()

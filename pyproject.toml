@@ -5,14 +5,34 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "addict>=2.4.0",
     "click>=8.4.2",
+    "cn2an>=0.5.24",
+    "espeakng-loader>=0.2.4",
+    "funasr-onnx",
+    "gtfs-realtime-bindings>=2.2.0",
+    "jieba>=0.42.1",
+    "loguru>=0.7.3",
+    "misaki>=0.9.4",
     "numpy>=2.5.2",
+    "onnxruntime-gpu",
+    "openai>=3.3.1",
+    "ordered-set>=4.1.0",
+    "phonemizer-fork>=3.3.2",
     "pypinyin>=0.55.0",
+    "pypinyin-dict>=0.9.0",
+    "python-dotenv>=1.2.3",
+    "regex>=2025.7.34",
+    "requests>=2.34.2",
     "sentencepiece>=0.2.2",
-    "sherpa-onnx>=1.13.6",
-    "sherpa-onnx-bin>=1.13.6",
+    "sherpa-onnx",
     "sounddevice>=0.5.6",
 ]
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+sherpa-onnx = { path = "vendor/sherpa_onnx-1.13.6+cuda13-cp312-cp312-linux_aarch64.whl" }
+onnxruntime-gpu = { path = "vendor/onnxruntime_gpu-1.28.0.dev20260722004-cp312-cp312-manylinux_2_34_aarch64.whl" }
+funasr-onnx = { path = "vendor/funasr_onnx-0.4.2-py3-none-any.whl" }
