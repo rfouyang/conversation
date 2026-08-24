@@ -3,7 +3,7 @@ name = "conversation"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "addict>=2.4.0",
     "aiohttp>=3.14.3",
@@ -12,6 +12,7 @@ dependencies = [
     "espeakng-loader>=0.2.4",
     "funasr-onnx",
     "gtfs-realtime-bindings>=2.2.0",
+    "huggingface-hub>=0.34.0",
     "jieba>=0.42.1",
     "langdetect>=1.0.9",
     "loguru>=0.7.3",

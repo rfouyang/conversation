@@ -23,8 +23,11 @@ class KokoroHelper:
         if "CUDAExecutionProvider" not in providers:
             raise RuntimeError(f"CUDAExecutionProvider is unavailable: {providers}")
 
+        model_path = model_dir / "model.onnx"
+        if not model_path.is_file():
+            model_path = model_dir / "kokoro-v1.1-zh.onnx"
         self._session = ort.InferenceSession(
-            str(model_dir / "kokoro-v1.1-zh.onnx"),
+            str(model_path),
             providers=["CUDAExecutionProvider"],
         )
         self._tokens = self._load_tokens(model_dir / "tokens.txt")
