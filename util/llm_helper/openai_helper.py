@@ -8,6 +8,7 @@ from collections import deque
 from collections.abc import Callable
 from collections.abc import Iterator
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 from dotenv import load_dotenv
@@ -50,6 +51,9 @@ class OpenAIHelper:
 
     def clear_memory(self) -> None:
         self.memory.clear()
+
+    def add_context(self, context: str) -> None:
+        self.prompt = f"{self.prompt}\n\n{context.strip()}"
 
     def _conversation(self, message: str) -> list[Any]:
         conversation: list[Any] = []
@@ -123,14 +127,31 @@ class OpenAIHelper:
                 self.memory.append((message, answer))
                 return answer
 
-    def stream_sentence(self, message: str) -> Iterator[str]:
+    def stream_sentence(
+        self,
+        message: str,
+        stop_event: Event | None = None,
+    ) -> Iterator[str]:
         """Yield complete sentences as they arrive, ready to send to TTS."""
         conversation = self._conversation(message)
         answer = ""
+        waiting_announced = False
+
+        def keep(sentence: str) -> bool:
+            nonlocal waiting_announced
+            if not self._has_waiting_phrase(sentence, message):
+                return True
+            if waiting_announced:
+                return False
+            waiting_announced = True
+            return True
+
+        def remember(sentence: str) -> None:
+            nonlocal answer
+            answer = f"{answer} {sentence}".strip()
 
         while True:
             buffer = ""
-            response_text = ""
             completed_response = None
             stream = self.client.responses.create(
                 model=self.model,
@@ -142,9 +163,10 @@ class OpenAIHelper:
             )
 
             for event in stream:
+                if stop_event and stop_event.is_set():
+                    stream.close()
+                    return
                 if event.type == "response.output_text.delta":
-                    answer += event.delta
-                    response_text += event.delta
                     buffer += event.delta
                     while match := re.match(
                         r'^(.+?(?:(?<!\d)\.(?=["\'”’）)]*\s)|[!?。！？])'
@@ -154,7 +176,8 @@ class OpenAIHelper:
                     ):
                         sentence = match.group(1).strip()
                         buffer = buffer[match.end() :]
-                        if sentence:
+                        if sentence and keep(sentence):
+                            remember(sentence)
                             yield sentence
                 elif event.type == "response.completed":
                     completed_response = event.response
@@ -165,16 +188,23 @@ class OpenAIHelper:
                 item.type == "function_call" for item in completed_response.output
             )
             if has_tool_call and buffer.strip():
-                yield buffer.strip()
+                sentence = buffer.strip()
+                if keep(sentence):
+                    remember(sentence)
+                    yield sentence
                 buffer = ""
-            if has_tool_call and not self._has_waiting_phrase(response_text, message):
+            if has_tool_call and not waiting_announced:
                 waiting_sentence = self._waiting_sentence(message)
-                answer += f" {waiting_sentence}"
+                waiting_announced = True
+                remember(waiting_sentence)
                 yield waiting_sentence
             if self._add_tool_outputs(conversation, completed_response):
                 continue
             if buffer.strip():
-                yield buffer.strip()
+                sentence = buffer.strip()
+                if keep(sentence):
+                    remember(sentence)
+                    yield sentence
             self.memory.append((message, answer))
             return
 

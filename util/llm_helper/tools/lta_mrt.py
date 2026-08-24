@@ -270,9 +270,20 @@ class MRTTools:
         self.location_cache[location] = coordinates
         return coordinates
 
-    def find_nearest(self, location: str) -> dict:
+    def find_nearest(self, location: str, include_lrt: bool = True) -> dict:
         latitude, longitude = self._coordinates(location)
-        stations = self._schedule()["stations"]
+        data = self._schedule()
+        stations = data["stations"]
+        if not include_lrt:
+            lrt_lines = {"BP", "PG", "SK"}
+            stations = {
+                station_id: station
+                for station_id, station in stations.items()
+                if any(
+                    line not in lrt_lines
+                    for _neighbour, line in data["graph"].get(station_id, [])
+                )
+            }
 
         def distance(stop: dict) -> float:
             lat1, lon1 = math.radians(latitude), math.radians(longitude)
@@ -318,7 +329,8 @@ def main() -> None:
     demo4(mrt)
 
 
-MRT_TOOLS = MRTTools().tools
+MRT = MRTTools()
+MRT_TOOLS = MRT.tools
 
 
 if __name__ == "__main__":
