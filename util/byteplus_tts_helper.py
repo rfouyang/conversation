@@ -67,20 +67,22 @@ class BytePlusTTSHelper:
         text: str,
         sample_rate: int = 24_000,
         audio_format: str = "mp3",
+        style_prompt: str | None = None,
     ) -> Iterator[bytes]:
-        payload = {
-            "req_params": {
-                "text": text,
-                "speaker": self.speaker_for(text),
-                "additions": json.dumps(
-                    {
-                        "disable_markdown_filter": True,
-                        "enable_language_detector": True,
-                    }
-                ),
-                "audio_params": {"format": audio_format, "sample_rate": sample_rate},
-            }
+        request = {
+            "text": text,
+            "speaker": self.speaker_for(text),
+            "additions": json.dumps(
+                {
+                    "disable_markdown_filter": True,
+                    "enable_language_detector": True,
+                }
+            ),
+            "audio_params": {"format": audio_format, "sample_rate": sample_rate},
         }
+        if style_prompt:
+            request["context_texts"] = [style_prompt]
+        payload = {"req_params": request}
         response = requests.post(
             API_URL,
             headers={
@@ -103,17 +105,23 @@ class BytePlusTTSHelper:
             if message.get("data"):
                 yield base64.b64decode(message["data"])
 
-    def synthesize(self, text: str, sample_rate: int = 24_000) -> bytes:
-        return b"".join(self.stream(text, sample_rate))
+    def synthesize(
+        self,
+        text: str,
+        sample_rate: int = 24_000,
+        style_prompt: str | None = None,
+    ) -> bytes:
+        return b"".join(self.stream(text, sample_rate, style_prompt=style_prompt))
 
     def save(
         self,
         text: str,
         path: str | Path = "byteplus_tts_test.mp3",
         sample_rate: int = 24_000,
+        style_prompt: str | None = None,
     ) -> Path:
         path = Path(path)
-        path.write_bytes(self.synthesize(text, sample_rate))
+        path.write_bytes(self.synthesize(text, sample_rate, style_prompt))
         return path
 
 
@@ -123,12 +131,22 @@ def demo1(text: str, output: Path) -> None:
     print(f"Saved {path.resolve()} ({path.stat().st_size} bytes)")
 
 
+def demo2(text: str, output: Path) -> None:
+    style = (
+        "Speak warmly and patiently like a Singapore MRT information-desk "
+        "assistant. Use a natural conversational tone and moderate speed."
+    )
+    path = BytePlusTTSHelper().save(text, output, style_prompt=style)
+    print(f"Saved styled speech to {path.resolve()} ({path.stat().st_size} bytes)")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--text", default="1 2 3 4 5")
     parser.add_argument("--output", type=Path, default=Path("byteplus_tts_test.mp3"))
     args = parser.parse_args()
     demo1(args.text, args.output)
+    demo2(args.text, args.output.with_stem(f"{args.output.stem}_styled"))
 
 
 if __name__ == "__main__":
